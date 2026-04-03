@@ -1,0 +1,52 @@
+#!/bin/sh
+set -eu
+
+BRIDGE_DIR=".codex-bridge"
+PID_FILE="$BRIDGE_DIR/bridge.pid"
+LOG_FILE="$BRIDGE_DIR/bridge.log"
+PORT="${PORT:-8080}"
+
+# Check for existing running instance
+if [ -f "$PID_FILE" ]; then
+  pid=$(cat "$PID_FILE")
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "Bridge already running on PID $pid"
+    exit 0
+  fi
+  # Stale PID file — clean up
+  rm -f "$PID_FILE"
+fi
+
+# Ensure runtime directory exists
+mkdir -p "$BRIDGE_DIR"
+
+# Start the bridge in background
+PORT="$PORT" bun run src/app.ts >"$LOG_FILE" 2>&1 &
+bridge_pid=$!
+echo "$bridge_pid" > "$PID_FILE"
+
+# Poll for startup (up to 3 seconds)
+attempts=0
+while [ "$attempts" -lt 6 ]; do
+  # Check if process is still alive
+  if ! kill -0 "$bridge_pid" 2>/dev/null; then
+    echo "Bridge process died during startup. Check $LOG_FILE"
+    rm -f "$PID_FILE"
+    exit 1
+  fi
+
+  # Check if health endpoint responds
+  if curl -sf -o /dev/null "http://127.0.0.1:$PORT/health/live" 2>/dev/null; then
+    echo "claude-codex-bridge running on http://127.0.0.1:$PORT (PID $bridge_pid)"
+    exit 0
+  fi
+
+  sleep 0.5
+  attempts=$((attempts + 1))
+done
+
+# Timeout — clean up
+echo "Bridge failed to start within 3 seconds. Check $LOG_FILE"
+kill "$bridge_pid" 2>/dev/null || true
+rm -f "$PID_FILE"
+exit 1

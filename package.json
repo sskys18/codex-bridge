@@ -1,0 +1,11 @@
+{
+  "name": "claude-codex-bridge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bunx tsc -p tsconfig.json",
+    "typecheck": "bunx tsc -p tsconfig.json --noEmit",
+    "test": "bun run build && node --test dist/test/*.js",
+    "start": "bun run src/app.ts"
+  }
+}
