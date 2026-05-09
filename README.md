@@ -570,3 +570,7 @@ Full design specs and implementation plans live in `.omx/`:
     anthropic-codex-gateway-*.md                 # Gateway context snapshot
     native-claude-spawn-codex-*.md               # Superpower context snapshot
 ```
+
+## License
+
+[MIT](./LICENSE)
