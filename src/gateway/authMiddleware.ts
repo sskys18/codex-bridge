@@ -1,3 +1,5 @@
+import { BridgeError } from "../errors.js";
+
 function extractHeader(request: any, name: string): string | undefined {
   const headers = request.headers || {};
   const value = headers[name];
@@ -10,6 +12,12 @@ function extractHeader(request: any, name: string): string | undefined {
 export function requireGatewayAuth(request: any, expectedApiKey: string): void {
   if (!expectedApiKey) {
     return;
+  }
+
+  const headers = request.headers || {};
+  const providedApiKey = headers["x-api-key"];
+  if (typeof providedApiKey !== "string" || providedApiKey !== expectedApiKey) {
+    throw new BridgeError(401, "gateway_unauthorized", "Invalid or missing gateway API key.");
   }
 }
 
