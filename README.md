@@ -128,7 +128,7 @@ app.ts
 1. Client sends Anthropic-format request
    { model: "opus", messages: [...], stream: true/false }
 
-2. The client sends the `x-api-key` header shown in Quick start; see Local security boundary for the server-side limitation.
+2. If `GATEWAY_API_KEY` is configured, the client must send its exact value in the `x-api-key` header. Without a configured key, local gateway requests do not require this header.
 
 3. CodexAuthAdapter.ensureReady() checks Codex login state
    - calls getAuthStatus via RPC
@@ -387,7 +387,7 @@ All via environment variables:
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `8080` | Bridge listen port |
-| `GATEWAY_API_KEY` | unset | Current middleware does not compare this value with incoming requests; see Local security boundary |
+| `GATEWAY_API_KEY` | unset | When set, require an exact match in `x-api-key`; when unset, gateway key validation is disabled for local use |
 | `CODEX_BIN` | `codex` | Path to codex CLI binary |
 | `BRIDGE_SESSIONS_FILE` | `.codex-bridge/sessions.json` | Session binding store path |
 | `PUBLIC_MODEL_OPUS` | `gpt-5.4` | Backend model for "opus" |
@@ -403,7 +403,7 @@ All via environment variables:
 | `POST` | `/v1/messages` | Anthropic-compatible messages endpoint |
 
 Headers:
-- `x-api-key`  -  header included by the client examples; it is not validated by the current middleware (see Local security boundary)
+- `x-api-key`  -  required and validated when `GATEWAY_API_KEY` is set; optional otherwise
 - `x-bridge-conversation-id` — reuse a Codex thread (optional)
 - `x-bridge-reset: true` — force new thread (optional)
 
@@ -429,7 +429,7 @@ Headers:
 
 ## Local security boundary
 
-The HTTP server binds to `127.0.0.1`. Keep it local. The current `requireGatewayAuth` middleware does not compare the incoming `x-api-key` with `GATEWAY_API_KEY`; the example `ANTHROPIC_API_KEY` is not server-side access control. Do not expose this port through a public listener, reverse proxy, or port forward. The `/internal/*` routes include session management, Codex account details, and login controls.
+The HTTP server binds to `127.0.0.1`. Keep it local. When `GATEWAY_API_KEY` is set, `/v1/*` gateway and superpower requests must provide its exact value in `x-api-key`; missing or incorrect keys receive HTTP 401. When it is unset, key validation is disabled for local use. `ANTHROPIC_API_KEY` in client examples is not server-side access control. The key does not protect `/health/*` or `/internal/*`; the internal routes include session management, Codex account details, and login controls. Do not expose this port through a public listener, reverse proxy, or port forward.
 
 ## Quick start
 
@@ -442,6 +442,7 @@ The HTTP server binds to `127.0.0.1`. Keep it local. The current `requireGateway
 ### Run
 
 ```bash
+export GATEWAY_API_KEY=local-dev-key
 ./bin/start
 ```
 
