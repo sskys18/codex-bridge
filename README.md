@@ -2,6 +2,17 @@
 
 A local bridge that lets Claude Code use Codex as a native execution backend. Claude stays the planner, Codex does the work.
 
+## Start here
+
+Choose the surface that matches what you are trying to do:
+
+- **Use Codex through a Claude Code-compatible conversation API:** start the bridge and send Anthropic Messages requests to `POST /v1/messages`.
+- **Ask for an explicit Codex task or review:** call `POST /v1/codex/execute` or `POST /v1/codex/review`. These are bridge-specific routes, not Anthropic Messages endpoints.
+- **Check startup problems:** query `/health/live`, then `/health/auth` and `/health/ready`. The latter checks Codex authentication and app-server readiness.
+- **Keep a conversation going:** send the same `x-bridge-conversation-id` on later requests. Send `x-bridge-reset: true` to start it on a fresh Codex thread.
+
+The gateway supports text content only. It does not translate tools, images, or other multimodal content.
+
 ## What this is
 
 One system with two layers:
@@ -64,7 +75,7 @@ src/
   gateway/            Anthropic-compatible HTTP surface
     messagesRoute.ts  POST /v1/messages — streaming + non-streaming
     sseAdapter.ts     Anthropic SSE event formatting
-    authMiddleware.ts Gateway API key validation
+    authMiddleware.ts Gateway client-header handling; see Local security boundary
     healthRoutes.ts   Health/readiness/internal diagnostics routes
     httpUtils.ts      JSON body parsing + response helpers
     superpowerRoutes.ts  Broker route handlers
@@ -117,7 +128,7 @@ app.ts
 1. Client sends Anthropic-format request
    { model: "opus", messages: [...], stream: true/false }
 
-2. authMiddleware validates x-api-key header
+2. If `GATEWAY_API_KEY` is configured, the client must send its exact value in the `x-api-key` header. Without a configured key, local gateway requests do not require this header.
 
 3. CodexAuthAdapter.ensureReady() checks Codex login state
    - calls getAuthStatus via RPC
@@ -376,7 +387,7 @@ All via environment variables:
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `8080` | Bridge listen port |
-| `GATEWAY_API_KEY` | `local-dev-key` | API key for gateway auth |
+| `GATEWAY_API_KEY` | unset | When set, require an exact match in `x-api-key`; when unset, gateway key validation is disabled for local use |
 | `CODEX_BIN` | `codex` | Path to codex CLI binary |
 | `BRIDGE_SESSIONS_FILE` | `.codex-bridge/sessions.json` | Session binding store path |
 | `PUBLIC_MODEL_OPUS` | `gpt-5.4` | Backend model for "opus" |
@@ -392,7 +403,7 @@ All via environment variables:
 | `POST` | `/v1/messages` | Anthropic-compatible messages endpoint |
 
 Headers:
-- `x-api-key` or `Authorization: Bearer <key>` — gateway auth (required)
+- `x-api-key`  -  required and validated when `GATEWAY_API_KEY` is set; optional otherwise
 - `x-bridge-conversation-id` — reuse a Codex thread (optional)
 - `x-bridge-reset: true` — force new thread (optional)
 
@@ -416,6 +427,10 @@ Headers:
 | `DELETE` | `/internal/sessions/:key` | Delete a session binding |
 | `POST` | `/internal/codex/login` | Trigger Codex login flow |
 
+## Local security boundary
+
+The HTTP server binds to `127.0.0.1`. Keep it local. When `GATEWAY_API_KEY` is set, `/v1/*` gateway and superpower requests must provide its exact value in `x-api-key`; missing or incorrect keys receive HTTP 401. When it is unset, key validation is disabled for local use. `ANTHROPIC_API_KEY` in client examples is not server-side access control. The key does not protect `/health/*` or `/internal/*`; the internal routes include session management, Codex account details, and login controls. Do not expose this port through a public listener, reverse proxy, or port forward.
+
 ## Quick start
 
 ### Prerequisites
@@ -427,6 +442,7 @@ Headers:
 ### Run
 
 ```bash
+export GATEWAY_API_KEY=local-dev-key
 ./bin/start
 ```
 
